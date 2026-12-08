@@ -128,21 +128,6 @@ impl From<text_to_cypher::TextToCypherResponse> for TextToCypherResponse {
     }
 }
 
-fn normalize_model_name(model: &str) -> String {
-    // If the model already uses the "::" namespace format, leave it as-is
-    if model.contains("::") {
-        return model.to_string();
-    }
-    // Convert known single-colon provider prefixes to genai's "::" namespace format
-    for prefix in &["openai:", "anthropic:", "gemini:", "ollama:"] {
-        if let Some(model_name) = model.strip_prefix(prefix) {
-            let provider = &prefix[..prefix.len() - 1];
-            return format!("{}::{}", provider, model_name);
-        }
-    }
-    model.to_string()
-}
-
 /// Node.js wrapper for the text-to-cypher Rust library
 ///
 /// This class provides methods to convert natural language text to Cypher queries
@@ -186,7 +171,8 @@ impl TextToCypher {
     /// ```
     #[napi(constructor)]
     pub fn new(options: ClientOptions) -> Result<Self> {
-        let model = normalize_model_name(&options.model);
+        // `provider:model` becomes genai's `provider::model` the same way the library does it.
+        let model = text_to_cypher::core::normalize_model_name(&options.model);
         let mut client =
             TextToCypherClient::new(model, options.api_key, options.falkordb_connection);
         if let Some(endpoint) = options.llm_endpoint {
