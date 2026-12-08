@@ -34,13 +34,19 @@ pub struct UdfLibraryInput {
 #[napi(object)]
 #[derive(Debug, Clone)]
 pub struct ClientOptions {
-    /// The AI model to use (e.g., "gpt-4o-mini", "anthropic:claude-3")
+    /// The AI model to use (e.g., "gpt-4o-mini", "anthropic:claude-3"). `provider:model` and
+    /// `provider::model` are both accepted for openai, anthropic, gemini, groq, cohere, deepseek,
+    /// xai and ollama. The provider is case-insensitive in `provider:model` only; in
+    /// `provider::model` it must be lowercase.
     pub model: String,
     /// API key for the AI service
     pub api_key: String,
     /// FalkorDB connection string (e.g., "falkor://localhost:6379")
     pub falkordb_connection: String,
-    /// Optional LLM provider endpoint/base URL override
+    /// Optional LLM provider endpoint/base URL override. It applies to the provider of `model`
+    /// only; for an OpenAI-compatible server (LM Studio, vLLM) name the model `openai:<name>`.
+    /// A model name that names no provider (e.g. `Qwen/Qwen2.5-7B-Instruct`) is used with
+    /// Ollama's protocol.
     pub llm_endpoint: Option<String>,
     /// When true, discover the connected instance's user-defined functions (UDFs) and surface their
     /// `library.function` call targets to the model. Off by default. This is a client-level option,
@@ -128,21 +134,6 @@ impl From<text_to_cypher::TextToCypherResponse> for TextToCypherResponse {
     }
 }
 
-fn normalize_model_name(model: &str) -> String {
-    // If the model already uses the "::" namespace format, leave it as-is
-    if model.contains("::") {
-        return model.to_string();
-    }
-    // Convert known single-colon provider prefixes to genai's "::" namespace format
-    for prefix in &["openai:", "anthropic:", "gemini:", "ollama:"] {
-        if let Some(model_name) = model.strip_prefix(prefix) {
-            let provider = &prefix[..prefix.len() - 1];
-            return format!("{}::{}", provider, model_name);
-        }
-    }
-    model.to_string()
-}
-
 /// Node.js wrapper for the text-to-cypher Rust library
 ///
 /// This class provides methods to convert natural language text to Cypher queries
@@ -165,6 +156,8 @@ fn normalize_model_name(model: &str) -> String {
 #[napi]
 pub struct TextToCypher {
     client: TextToCypherClient,
+    /// Whether the client has a custom LLM endpoint (`llmEndpoint`, not blank)
+    has_llm_endpoint: bool,
 }
 
 #[napi]
@@ -186,9 +179,14 @@ impl TextToCypher {
     /// ```
     #[napi(constructor)]
     pub fn new(options: ClientOptions) -> Result<Self> {
-        let model = normalize_model_name(&options.model);
+        // `provider:model` becomes genai's `provider::model` the same way the library does it.
+        let model = text_to_cypher::core::normalize_model_name(&options.model);
         let mut client =
             TextToCypherClient::new(model, options.api_key, options.falkordb_connection);
+        let has_llm_endpoint = options
+            .llm_endpoint
+            .as_deref()
+            .is_some_and(|endpoint| !endpoint.trim().is_empty());
         if let Some(endpoint) = options.llm_endpoint {
             client = client.with_llm_endpoint(endpoint);
         }
@@ -217,7 +215,10 @@ impl TextToCypher {
             client = client.with_discovered_udfs();
         }
 
-        Ok(Self { client })
+        Ok(Self {
+            client,
+            has_llm_endpoint,
+        })
     }
 
     /// Converts natural language text to Cypher and executes the query
@@ -396,8 +397,15 @@ impl TextToCypher {
 
     /// Lists all available AI models across all supported providers
     ///
-    /// This method queries all provider APIs (OpenAI, Anthropic, Gemini, Ollama) and
-    /// returns a combined list of available models with provider prefixes.
+    /// This method queries every supported provider (OpenAI, Anthropic, Gemini, Ollama, Groq,
+    /// Cohere, DeepSeek, xAI) and returns a combined list of available models with provider
+    /// prefixes. The client's API key is only sent to the provider of the client's model; other
+    /// providers use their own environment variable (e.g. `ANTHROPIC_API_KEY`).
+    ///
+    /// With `llmEndpoint` set, only the endpoint's models are returned, listed under the
+    /// provider of the client's model (Ollama when the model name names no provider), and each
+    /// name carries its provider prefix, `openai::` included, so it can be passed back as
+    /// `model`. The method rejects when the endpoint can't be listed.
     ///
     /// # Returns
     ///
@@ -422,8 +430,10 @@ impl TextToCypher {
         for (adapter_kind, models) in all_provider_models {
             let prefix = adapter_kind.as_lower_str();
             for model in models {
-                if adapter_kind == AdapterKind::OpenAI {
-                    // OpenAI models don't need a namespace prefix
+                // OpenAI models don't need a namespace prefix: genai recognises names such as
+                // `gpt-4o`. A custom endpoint's models (LM Studio's `qwen2.5-7b`, say) aren't
+                // recognised, so they keep `openai::` and can be passed back as `model`.
+                if adapter_kind == AdapterKind::OpenAI && !self.has_llm_endpoint {
                     all_models.push(model);
                 } else {
                     all_models.push(format!("{}::{}", prefix, model));
@@ -438,14 +448,19 @@ impl TextToCypher {
     ///
     /// # Arguments
     ///
-    /// * `provider` - Provider name: "openai", "anthropic", "gemini", or "ollama" (case-insensitive)
+    /// * `provider` - Provider name: "openai", "anthropic", "gemini", "ollama", "groq", "cohere",
+    ///   "deepseek" or "xai" (case-insensitive)
     ///
     /// # Note
     ///
     /// Each provider's live results are merged with a curated static catalog, so
     /// providers with a curated list (OpenAI, Anthropic, Gemini) still return their
     /// well-known models even when no matching API key is configured. Providers without
-    /// a curated list (e.g. Ollama) are only returned when reachable.
+    /// a curated list (e.g. Ollama) are only returned when reachable. The client's API key is
+    /// only sent when `provider` is the provider of the client's model, and `llmEndpoint` is only
+    /// used for that provider. For that provider with `llmEndpoint` set, only the endpoint's
+    /// models are returned (the curated catalog is not added), and the method rejects when the
+    /// endpoint can't be listed.
     ///
     /// # Returns
     ///
@@ -465,9 +480,14 @@ impl TextToCypher {
             "anthropic" => AdapterKind::Anthropic,
             "gemini" => AdapterKind::Gemini,
             "ollama" => AdapterKind::Ollama,
+            "groq" => AdapterKind::Groq,
+            "cohere" => AdapterKind::Cohere,
+            "deepseek" => AdapterKind::DeepSeek,
+            "xai" => AdapterKind::Xai,
             _ => {
                 return Err(Error::from_reason(format!(
-                    "Unknown provider: '{}'. Supported providers are: openai, anthropic, gemini, ollama",
+                    "Unknown provider: '{}'. Supported providers are: openai, anthropic, gemini, \
+                     ollama, groq, cohere, deepseek, xai",
                     provider
                 )))
             }

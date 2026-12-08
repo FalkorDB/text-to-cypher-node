@@ -5,7 +5,9 @@
  * Live provider model discovery tests are skipped unless API key env vars are set.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { TextToCypher } from '../index';
 import type { TextToCypherResponse, TokenUsage } from '../index';
 
@@ -28,6 +30,9 @@ describe('TextToCypher', () => {
         'openai:local-model',
         'anthropic:claude-3',
         'gemini:gemini-2.0-flash-exp',
+        'groq:llama-3.1-8b-instant',
+        'Anthropic:claude-3',
+        'ollama:llama3:8b',
       ];
 
       models.forEach((model) => {
@@ -264,6 +269,34 @@ describe('TextToCypher', () => {
       );
     });
 
+    it('should name every supported provider when rejecting an unknown one', async () => {
+      await expect(client.listModelsByProvider('invalid-provider')).rejects.toThrow(
+        'openai, anthropic, gemini, ollama, groq, cohere, deepseek, xai'
+      );
+    });
+
+    // listModels already returns Groq, Cohere, DeepSeek and xAI models; listModelsByProvider
+    // accepts the same providers.
+    it.each(['groq', 'cohere', 'deepseek', 'xai', 'XAI'])(
+      'should accept %s as a provider',
+      async (provider) => {
+        const noKeyClient = new TextToCypher({
+          model: 'gpt-4o-mini',
+          apiKey: '',
+          falkordbConnection: 'falkor://localhost:6379',
+        });
+        try {
+          const models = await noKeyClient.listModelsByProvider(provider);
+          expect(Array.isArray(models)).toBe(true);
+        } catch (error: any) {
+          // Without a key the provider may refuse the listing; the provider name itself is valid.
+          expect(error.message).not.toContain('Unknown provider');
+          expect(error.message).toContain('Failed to list models');
+        }
+      },
+      30000
+    );
+
     // text-to-cypher >= 0.1.19 merges each provider's live list with a curated static
     // catalog, so catalog-backed providers return well-known models even without an API key.
     it('should return curated models without an API key', async () => {
@@ -290,6 +323,84 @@ describe('TextToCypher', () => {
       expect(models.length).toBeGreaterThan(0);
       // Non-OpenAI providers are namespaced with a provider prefix.
       expect(models.some((model) => model.includes('::'))).toBe(true);
+    }, 30000);
+  });
+
+  // text-to-cypher >= 0.3.2: a custom endpoint is one server for the provider of the client's
+  // model, so only that provider is listed, with the endpoint's own models.
+  describe('Model Discovery with a custom endpoint', () => {
+    let server: Server;
+    let endpoint: string;
+    let requests: { url: string; authorization?: string }[];
+
+    beforeEach(async () => {
+      requests = [];
+      // An OpenAI-compatible server (like LM Studio or vLLM) that only serves GET /v1/models.
+      server = createServer((req, res) => {
+        requests.push({ url: req.url ?? '', authorization: req.headers.authorization });
+        if (req.method === 'GET' && req.url === '/v1/models') {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              object: 'list',
+              data: [
+                { id: 'local-model-a', object: 'model' },
+                { id: 'local-model-b', object: 'model' },
+              ],
+            })
+          );
+          return;
+        }
+        res.writeHead(404, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'not found' } }));
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    });
+
+    afterEach(async () => {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+
+    const endpointClient = (model: string) =>
+      new TextToCypher({
+        model,
+        apiKey: 'local-key',
+        falkordbConnection: 'falkor://localhost:6379',
+        llmEndpoint: endpoint,
+      });
+
+    it('should list only the endpoint models under the model provider', async () => {
+      const models = await endpointClient('openai:local-model-a').listModels();
+
+      // The curated catalog is not added, and the names keep `openai::` so they can be passed
+      // back as `model` (a bare `local-model-a` would be used with Ollama's protocol).
+      expect(models.sort()).toEqual(['openai::local-model-a', 'openai::local-model-b']);
+      expect(requests.every((request) => request.authorization === 'Bearer local-key')).toBe(true);
+    }, 30000);
+
+    it('should list the endpoint models for the model provider only', async () => {
+      const client = endpointClient('openai:local-model-a');
+
+      expect((await client.listModelsByProvider('openai')).sort()).toEqual([
+        'local-model-a',
+        'local-model-b',
+      ]);
+    }, 30000);
+
+    it('should reject when the endpoint cannot be listed', async () => {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+
+      await expect(endpointClient('openai:local-model-a').listModels()).rejects.toThrow(
+        /Failed to list models/
+      );
+    }, 30000);
+
+    it('should hint at openai:: when a name without a provider meets an OpenAI-only endpoint', async () => {
+      // A name that names no provider is used with Ollama's protocol, which this server lacks.
+      await expect(endpointClient('Qwen/Qwen2.5-7B-Instruct').listModels()).rejects.toThrow(
+        "name it 'openai::Qwen/Qwen2.5-7B-Instruct'"
+      );
     }, 30000);
   });
 

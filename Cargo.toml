@@ -1,7 +1,9 @@
 [package]
 name = "text-to-cypher-node"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2021"
+# text-to-cypher 0.3.2 and falkordb 0.11.4 need Rust 1.95
+rust-version = "1.95"
 authors = ["FalkorDB"]
 license = "MIT"
 description = "Node.js bindings for text-to-cypher library"
@@ -17,7 +19,7 @@ napi-derive = "3"
 # Disable default features to avoid including server dependencies (actix-web, etc.)
 # We only need the core library functionality for the bindings
 # Explicitly set features to empty array to ensure no features are enabled
-text-to-cypher = { version = "0.3.1", default-features = false, features = [] }
+text-to-cypher = { version = "0.3.2", default-features = false, features = [] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

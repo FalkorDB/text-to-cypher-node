@@ -140,8 +140,15 @@ export declare class TextToCypher {
   /**
    * Lists all available AI models across all supported providers
    *
-   * This method queries all provider APIs (OpenAI, Anthropic, Gemini, Ollama) and
-   * returns a combined list of available models with provider prefixes.
+   * This method queries every supported provider (OpenAI, Anthropic, Gemini, Ollama, Groq,
+   * Cohere, DeepSeek, xAI) and returns a combined list of available models with provider
+   * prefixes. The client's API key is only sent to the provider of the client's model; other
+   * providers use their own environment variable (e.g. `ANTHROPIC_API_KEY`).
+   *
+   * With `llmEndpoint` set, only the endpoint's models are returned, listed under the
+   * provider of the client's model (Ollama when the model name names no provider), and each
+   * name carries its provider prefix, `openai::` included, so it can be passed back as
+   * `model`. The method rejects when the endpoint can't be listed.
    *
    * # Returns
    *
@@ -161,14 +168,19 @@ export declare class TextToCypher {
    *
    * # Arguments
    *
-   * * `provider` - Provider name: "openai", "anthropic", "gemini", or "ollama" (case-insensitive)
+   * * `provider` - Provider name: "openai", "anthropic", "gemini", "ollama", "groq", "cohere",
+   *   "deepseek" or "xai" (case-insensitive)
    *
    * # Note
    *
    * Each provider's live results are merged with a curated static catalog, so
    * providers with a curated list (OpenAI, Anthropic, Gemini) still return their
    * well-known models even when no matching API key is configured. Providers without
-   * a curated list (e.g. Ollama) are only returned when reachable.
+   * a curated list (e.g. Ollama) are only returned when reachable. The client's API key is
+   * only sent when `provider` is the provider of the client's model, and `llmEndpoint` is only
+   * used for that provider. For that provider with `llmEndpoint` set, only the endpoint's
+   * models are returned (the curated catalog is not added), and the method rejects when the
+   * endpoint can't be listed.
    *
    * # Returns
    *
@@ -187,13 +199,23 @@ export declare class TextToCypher {
 
 /** Options for creating a TextToCypher client */
 export interface ClientOptions {
-  /** The AI model to use (e.g., "gpt-4o-mini", "anthropic:claude-3") */
+  /**
+   * The AI model to use (e.g., "gpt-4o-mini", "anthropic:claude-3"). `provider:model` and
+   * `provider::model` are both accepted for openai, anthropic, gemini, groq, cohere, deepseek,
+   * xai and ollama. The provider is case-insensitive in `provider:model` only; in
+   * `provider::model` it must be lowercase.
+   */
   model: string
   /** API key for the AI service */
   apiKey: string
   /** FalkorDB connection string (e.g., "falkor://localhost:6379") */
   falkordbConnection: string
-  /** Optional LLM provider endpoint/base URL override */
+  /**
+   * Optional LLM provider endpoint/base URL override. It applies to the provider of `model`
+   * only; for an OpenAI-compatible server (LM Studio, vLLM) name the model `openai:<name>`.
+   * A model name that names no provider (e.g. `Qwen/Qwen2.5-7B-Instruct`) is used with
+   * Ollama's protocol.
+   */
   llmEndpoint?: string
   /**
    * When true, discover the connected instance's user-defined functions (UDFs) and surface their
