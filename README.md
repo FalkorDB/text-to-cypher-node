@@ -56,10 +56,10 @@ main().catch(console.error);
 Creates a new text-to-cypher client.
 
 **Parameters:**
-- `options.model` (string): AI model to use (e.g., `'gpt-4o-mini'`, `'openai:local-model'`, `'anthropic:claude-3'`, `'gemini:gemini-2.0-flash-exp'`)
+- `options.model` (string): AI model to use (e.g., `'gpt-4o-mini'`, `'openai:local-model'`, `'anthropic:claude-3'`, `'gemini:gemini-2.0-flash-exp'`). `provider:model` and `provider::model` are both accepted for `openai`, `anthropic`, `gemini`, `groq`, `cohere`, `deepseek`, `xai` and `ollama` (case-insensitive).
 - `options.apiKey` (string): API key for the AI service
 - `options.falkordbConnection` (string): FalkorDB connection string (e.g., `'falkor://localhost:6379'`)
-- `options.llmEndpoint` (string, optional): Custom LLM provider endpoint/base URL for OpenAI-compatible local providers such as LM Studio (e.g., `'http://localhost:1234/v1'`)
+- `options.llmEndpoint` (string, optional): Custom LLM provider endpoint/base URL for OpenAI-compatible local providers such as LM Studio (e.g., `'http://localhost:1234/v1'`). It is used for the provider of `model` only, so name the model `openai:<name>` for an OpenAI-compatible server. A model name that names no provider (e.g. `'Qwen/Qwen2.5-7B-Instruct'`) is used with Ollama's protocol.
 - `options.discoverUdfs` (boolean, optional): When `true`, discover the connected instance's user-defined functions (UDFs) via `GRAPH.UDF LIST` and surface their `library.function` call targets to the model. Off by default. Client-level — applies to `textToCypher`, `textToCypherWithMessages`, and `cypherOnly`. Ignored when `udfs` is provided.
 - `options.udfs` (`UdfLibraryInput[]`, optional): A caller-supplied UDF catalog to surface to the model. Takes precedence over `discoverUdfs` — use it when you already have the UDF list (e.g. from `GRAPH.UDF LIST`) to avoid an extra discovery round-trip.
 
@@ -180,7 +180,11 @@ Each attribute's `type` is one of `String`, `Number`, `Integer`, `Float`, `Boole
 
 Lists all available AI models across all supported providers.
 
-**Note:** This method queries all provider APIs (OpenAI, Anthropic, Gemini, Ollama) and aggregates the results. Each provider's live results are merged with a small curated static catalog, so providers with a curated list still return their well-known models even when no matching API key is configured. Providers without a curated list (e.g. Ollama) only appear when reachable. Models are returned with provider prefixes (except OpenAI).
+**Note:** This method queries every supported provider (OpenAI, Anthropic, Gemini, Ollama, Groq, Cohere, DeepSeek, xAI) and aggregates the results. Each provider's live results are merged with a small curated static catalog, so providers with a curated list still return their well-known models even when no matching API key is configured. Providers without a curated list (e.g. Ollama) only appear when reachable. Models are returned with provider prefixes (except OpenAI).
+
+The client's `apiKey` is only sent to the provider of the client's `model`. Every other provider is queried with its own environment variable (e.g. `ANTHROPIC_API_KEY`), so an OpenAI key is never sent to Anthropic, Google or another provider.
+
+With `llmEndpoint` set, only the endpoint's models are returned, listed under the provider of the client's model (Ollama when the model name names no provider); the curated catalog is not added. If the endpoint can't be listed, the promise rejects instead of returning the catalog.
 
 **Returns:** `Promise<string[]>` - Array of model names with provider prefixes where applicable
 
@@ -208,7 +212,7 @@ Lists available AI models from a specific provider by querying the actual provid
 **Note:** This method merges each provider's live model list with a small curated static catalog. Providers with a curated list (OpenAI, Anthropic, Gemini) still return their well-known models even when no matching API key is configured; an API key adds any additional models the provider reports live. Providers without a curated list (e.g. Ollama) are only returned when reachable.
 
 **Parameters:**
-- `provider` (string): Provider name - `'openai'`, `'anthropic'`, `'gemini'`, or `'ollama'` (case-insensitive)
+- `provider` (string): Provider name - `'openai'`, `'anthropic'`, `'gemini'`, `'ollama'`, `'groq'`, `'cohere'`, `'deepseek'` or `'xai'` (case-insensitive). The client's `apiKey` and `llmEndpoint` are only used when this is the provider of the client's `model`.
 
 **Returns:** `Promise<string[]>` - Array of model names (without provider prefixes)
 
@@ -351,6 +355,8 @@ try {
   const response = await client.textToCypher('movies', 'Find all actors');
   
   if (response.status === 'error') {
+    // Also returned when the query ran but no answer could be generated from its
+    // result, even after self-healing; tokenUsage still reports the tokens spent.
     console.error('Error:', response.error);
   } else {
     console.log('Success:', response.answer);

@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6] - 2026-12-08
+
+### Changed
+- Bumped the `text-to-cypher` Rust dependency to `0.3.2` (from `0.3.1`), which also moves `genai`
+  to `0.7.7` and `falkordb` to `0.11.4`. Changes that reach the Node.js bindings:
+  - **Errors after self-healing**: when the query runs but no answer can be generated from its
+    result, even after self-healing, the response now has `status: "error"` and an `error`
+    message (with `tokenUsage`) instead of `status: "success"` with no answer.
+    (FalkorDB/text-to-cypher#253)
+  - **Model listing keys**: `listModels`/`listModelsByProvider` send the client's `apiKey` only
+    to the provider of the client's `model`; other providers use their own environment variable.
+    (FalkorDB/text-to-cypher#248)
+  - **Model listing with `llmEndpoint`**: only the endpoint's models are returned, under the
+    provider of the client's model, without the curated catalog; an endpoint that can't be
+    listed rejects instead of returning the catalog. A model name that names no provider is
+    listed with Ollama's protocol, the one it chats with, and the error suggests `openai::<name>`
+    for an OpenAI-compatible server. (FalkorDB/text-to-cypher#253)
+  - **Query cleaning and validation**: valid generated queries are no longer broken or rejected
+    by the cleaner and the validator. (FalkorDB/text-to-cypher#249)
+  - **Results**: path values are parsed instead of failing, and text values are escaped in the
+    results given to the model. (FalkorDB/text-to-cypher#250)
+  - **UDFs** (`discoverUdfs`): functions are listed to the model under the names they must be
+    called by. (FalkorDB/text-to-cypher#255)
+- Model names are normalized with the library's own `normalize_model_name`, so `provider:model`
+  now also works for `groq`, `cohere`, `deepseek` and `xai`, and for any letter case
+  (`Anthropic:claude-3`).
+
+### Added
+- `listModelsByProvider` accepts `groq`, `cohere`, `deepseek` and `xai`, the providers
+  `listModels` already returns models for.
+
 ## [0.2.5] - 2026-11-23
 
 ### Changed
