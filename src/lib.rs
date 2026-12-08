@@ -155,6 +155,8 @@ impl From<text_to_cypher::TextToCypherResponse> for TextToCypherResponse {
 #[napi]
 pub struct TextToCypher {
     client: TextToCypherClient,
+    /// Whether the client has a custom LLM endpoint (`llmEndpoint`, not blank)
+    has_llm_endpoint: bool,
 }
 
 #[napi]
@@ -180,6 +182,10 @@ impl TextToCypher {
         let model = text_to_cypher::core::normalize_model_name(&options.model);
         let mut client =
             TextToCypherClient::new(model, options.api_key, options.falkordb_connection);
+        let has_llm_endpoint = options
+            .llm_endpoint
+            .as_deref()
+            .is_some_and(|endpoint| !endpoint.trim().is_empty());
         if let Some(endpoint) = options.llm_endpoint {
             client = client.with_llm_endpoint(endpoint);
         }
@@ -208,7 +214,10 @@ impl TextToCypher {
             client = client.with_discovered_udfs();
         }
 
-        Ok(Self { client })
+        Ok(Self {
+            client,
+            has_llm_endpoint,
+        })
     }
 
     /// Converts natural language text to Cypher and executes the query
@@ -393,8 +402,9 @@ impl TextToCypher {
     /// providers use their own environment variable (e.g. `ANTHROPIC_API_KEY`).
     ///
     /// With `llmEndpoint` set, only the endpoint's models are returned, listed under the
-    /// provider of the client's model (Ollama when the model name names no provider). The
-    /// method rejects when the endpoint can't be listed.
+    /// provider of the client's model (Ollama when the model name names no provider), and each
+    /// name carries its provider prefix, `openai::` included, so it can be passed back as
+    /// `model`. The method rejects when the endpoint can't be listed.
     ///
     /// # Returns
     ///
@@ -419,8 +429,10 @@ impl TextToCypher {
         for (adapter_kind, models) in all_provider_models {
             let prefix = adapter_kind.as_lower_str();
             for model in models {
-                if adapter_kind == AdapterKind::OpenAI {
-                    // OpenAI models don't need a namespace prefix
+                // OpenAI models don't need a namespace prefix: genai recognises names such as
+                // `gpt-4o`. A custom endpoint's models (LM Studio's `qwen2.5-7b`, say) aren't
+                // recognised, so they keep `openai::` and can be passed back as `model`.
+                if adapter_kind == AdapterKind::OpenAI && !self.has_llm_endpoint {
                     all_models.push(model);
                 } else {
                     all_models.push(format!("{}::{}", prefix, model));

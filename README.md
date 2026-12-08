@@ -184,7 +184,7 @@ Lists all available AI models across all supported providers.
 
 The client's `apiKey` is only sent to the provider of the client's `model`. Every other provider is queried with its own environment variable (e.g. `ANTHROPIC_API_KEY`), so an OpenAI key is never sent to Anthropic, Google or another provider.
 
-With `llmEndpoint` set, only the endpoint's models are returned, listed under the provider of the client's model (Ollama when the model name names no provider); the curated catalog is not added. If the endpoint can't be listed, the promise rejects instead of returning the catalog.
+With `llmEndpoint` set, only the endpoint's models are returned, listed under the provider of the client's model (Ollama when the model name names no provider); the curated catalog is not added. Each name keeps its provider prefix, `openai::` included (e.g. `'openai::qwen2.5-7b'`), so it can be passed back as `model`. If the endpoint can't be listed, the promise rejects instead of returning the catalog.
 
 **Returns:** `Promise<string[]>` - Array of model names with provider prefixes where applicable
 

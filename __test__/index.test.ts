@@ -373,8 +373,9 @@ describe('TextToCypher', () => {
     it('should list only the endpoint models under the model provider', async () => {
       const models = await endpointClient('openai:local-model-a').listModels();
 
-      // OpenAI models are returned without a prefix, and the curated catalog is not added.
-      expect(models.sort()).toEqual(['local-model-a', 'local-model-b']);
+      // The curated catalog is not added, and the names keep `openai::` so they can be passed
+      // back as `model` (a bare `local-model-a` would be used with Ollama's protocol).
+      expect(models.sort()).toEqual(['openai::local-model-a', 'openai::local-model-b']);
       expect(requests.every((request) => request.authorization === 'Bearer local-key')).toBe(true);
     }, 30000);
 

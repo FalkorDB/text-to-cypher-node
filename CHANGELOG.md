@@ -21,7 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     provider of the client's model, without the curated catalog; an endpoint that can't be
     listed rejects instead of returning the catalog. A model name that names no provider is
     listed with Ollama's protocol, the one it chats with, and the error suggests `openai::<name>`
-    for an OpenAI-compatible server. (FalkorDB/text-to-cypher#253)
+    for an OpenAI-compatible server. (FalkorDB/text-to-cypher#253) In `listModels`, an
+    OpenAI-compatible endpoint's models keep the `openai::` prefix, so a returned name can be
+    passed back as `model`.
   - **Query cleaning and validation**: valid generated queries are no longer broken or rejected
     by the cleaner and the validator. (FalkorDB/text-to-cypher#249)
   - **Results**: path values are parsed instead of failing, and text values are escaped in the

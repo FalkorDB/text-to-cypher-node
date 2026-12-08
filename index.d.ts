@@ -146,8 +146,9 @@ export declare class TextToCypher {
    * providers use their own environment variable (e.g. `ANTHROPIC_API_KEY`).
    *
    * With `llmEndpoint` set, only the endpoint's models are returned, listed under the
-   * provider of the client's model (Ollama when the model name names no provider). The
-   * method rejects when the endpoint can't be listed.
+   * provider of the client's model (Ollama when the model name names no provider), and each
+   * name carries its provider prefix, `openai::` included, so it can be passed back as
+   * `model`. The method rejects when the endpoint can't be listed.
    *
    * # Returns
    *
