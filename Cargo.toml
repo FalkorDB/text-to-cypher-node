@@ -2,6 +2,8 @@
 name = "text-to-cypher-node"
 version = "0.2.6"
 edition = "2021"
+# text-to-cypher 0.3.2 and falkordb 0.11.4 need Rust 1.95
+rust-version = "1.95"
 authors = ["FalkorDB"]
 license = "MIT"
 description = "Node.js bindings for text-to-cypher library"

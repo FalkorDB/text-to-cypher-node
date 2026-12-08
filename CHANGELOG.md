@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now also works for `groq`, `cohere`, `deepseek` and `xai`, and with the provider in any letter
   case (`Anthropic:claude-3`). In `provider::model` the provider must still be lowercase.
 
+- Building from source needs Rust 1.95 or newer (`rust-version` in `Cargo.toml`), the minimum
+  of `text-to-cypher` 0.3.2 and `falkordb` 0.11.4.
+
 ### Added
 - `listModelsByProvider` accepts `groq`, `cohere`, `deepseek` and `xai`, the providers
   `listModels` already returns models for.

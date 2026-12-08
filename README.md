@@ -408,7 +408,7 @@ npm test
 
 ### Prerequisites for Building
 
-- Rust toolchain (install from [rustup.rs](https://rustup.rs/))
+- Rust 1.95 or newer (install from [rustup.rs](https://rustup.rs/))
 - Node.js >= 20
 - C++ compiler (platform-specific)
 

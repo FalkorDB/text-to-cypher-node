@@ -6,8 +6,8 @@ Thank you for your interest in contributing to text-to-cypher-node! This documen
 
 ### Prerequisites
 
-- Node.js >= 18
-- Rust toolchain (install from [rustup.rs](https://rustup.rs/))
+- Node.js >= 20
+- Rust 1.95 or newer (install from [rustup.rs](https://rustup.rs/))
 - C++ compiler (platform-specific)
   - Windows: Visual Studio 2019 or later with C++ tools
   - macOS: Xcode Command Line Tools
