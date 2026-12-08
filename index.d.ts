@@ -178,7 +178,9 @@ export declare class TextToCypher {
    * well-known models even when no matching API key is configured. Providers without
    * a curated list (e.g. Ollama) are only returned when reachable. The client's API key is
    * only sent when `provider` is the provider of the client's model, and `llmEndpoint` is only
-   * used for that provider.
+   * used for that provider. For that provider with `llmEndpoint` set, only the endpoint's
+   * models are returned (the curated catalog is not added), and the method rejects when the
+   * endpoint can't be listed.
    *
    * # Returns
    *
@@ -200,7 +202,8 @@ export interface ClientOptions {
   /**
    * The AI model to use (e.g., "gpt-4o-mini", "anthropic:claude-3"). `provider:model` and
    * `provider::model` are both accepted for openai, anthropic, gemini, groq, cohere, deepseek,
-   * xai and ollama.
+   * xai and ollama. The provider is case-insensitive in `provider:model` only; in
+   * `provider::model` it must be lowercase.
    */
   model: string
   /** API key for the AI service */

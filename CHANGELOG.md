@@ -31,8 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **UDFs** (`discoverUdfs`): functions are listed to the model under the names they must be
     called by. (FalkorDB/text-to-cypher#255)
 - Model names are normalized with the library's own `normalize_model_name`, so `provider:model`
-  now also works for `groq`, `cohere`, `deepseek` and `xai`, and for any letter case
-  (`Anthropic:claude-3`).
+  now also works for `groq`, `cohere`, `deepseek` and `xai`, and with the provider in any letter
+  case (`Anthropic:claude-3`). In `provider::model` the provider must still be lowercase.
 
 ### Added
 - `listModelsByProvider` accepts `groq`, `cohere`, `deepseek` and `xai`, the providers

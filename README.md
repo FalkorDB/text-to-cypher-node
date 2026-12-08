@@ -56,7 +56,7 @@ main().catch(console.error);
 Creates a new text-to-cypher client.
 
 **Parameters:**
-- `options.model` (string): AI model to use (e.g., `'gpt-4o-mini'`, `'openai:local-model'`, `'anthropic:claude-3'`, `'gemini:gemini-2.0-flash-exp'`). `provider:model` and `provider::model` are both accepted for `openai`, `anthropic`, `gemini`, `groq`, `cohere`, `deepseek`, `xai` and `ollama` (case-insensitive).
+- `options.model` (string): AI model to use (e.g., `'gpt-4o-mini'`, `'openai:local-model'`, `'anthropic:claude-3'`, `'gemini:gemini-2.0-flash-exp'`). `provider:model` and `provider::model` are both accepted for `openai`, `anthropic`, `gemini`, `groq`, `cohere`, `deepseek`, `xai` and `ollama`. The provider is case-insensitive in `provider:model` (`'Anthropic:claude-3'`) only; in `provider::model` it must be lowercase.
 - `options.apiKey` (string): API key for the AI service
 - `options.falkordbConnection` (string): FalkorDB connection string (e.g., `'falkor://localhost:6379'`)
 - `options.llmEndpoint` (string, optional): Custom LLM provider endpoint/base URL for OpenAI-compatible local providers such as LM Studio (e.g., `'http://localhost:1234/v1'`). It is used for the provider of `model` only, so name the model `openai:<name>` for an OpenAI-compatible server. A model name that names no provider (e.g. `'Qwen/Qwen2.5-7B-Instruct'`) is used with Ollama's protocol.
@@ -209,10 +209,10 @@ shorter `provider:model` (single-colon) form — both are accepted (e.g.
 
 Lists available AI models from a specific provider by querying the actual provider APIs.
 
-**Note:** This method merges each provider's live model list with a small curated static catalog. Providers with a curated list (OpenAI, Anthropic, Gemini) still return their well-known models even when no matching API key is configured; an API key adds any additional models the provider reports live. Providers without a curated list (e.g. Ollama) are only returned when reachable.
+**Note:** Unless `llmEndpoint` applies (see below), this method merges each provider's live model list with a small curated static catalog. Providers with a curated list (OpenAI, Anthropic, Gemini) still return their well-known models even when no matching API key is configured; an API key adds any additional models the provider reports live. Providers without a curated list (e.g. Ollama) are only returned when reachable.
 
 **Parameters:**
-- `provider` (string): Provider name - `'openai'`, `'anthropic'`, `'gemini'`, `'ollama'`, `'groq'`, `'cohere'`, `'deepseek'` or `'xai'` (case-insensitive). The client's `apiKey` and `llmEndpoint` are only used when this is the provider of the client's `model`.
+- `provider` (string): Provider name - `'openai'`, `'anthropic'`, `'gemini'`, `'ollama'`, `'groq'`, `'cohere'`, `'deepseek'` or `'xai'` (case-insensitive). The client's `apiKey` and `llmEndpoint` are only used when this is the provider of the client's `model`. For that provider with `llmEndpoint` set, only the endpoint's models are returned (no curated catalog), and the promise rejects when the endpoint can't be listed.
 
 **Returns:** `Promise<string[]>` - Array of model names (without provider prefixes)
 
@@ -277,8 +277,9 @@ interface TokenUsage {
 `tokenUsage` aggregates the prompt, completion, and total tokens reported by the LLM
 provider across every call made while serving a request (cypher generation, the final
 answer, self-healing retries, and skill tool-call rounds). It is present on successful
-responses and omitted when no tokens were consumed. Failed requests reject with an error,
-so `tokenUsage` is not surfaced for failures.
+responses and omitted when no tokens were consumed. A request that throws (rejects) does
+not surface `tokenUsage`. A response with `status: "error"`, such as an answer that could not
+be generated even after self-healing, still carries the tokens spent.
 
 See [examples/token-usage.js](examples/token-usage.js) for a complete working example.
 
