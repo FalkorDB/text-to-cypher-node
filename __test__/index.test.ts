@@ -396,6 +396,28 @@ describe('TextToCypher', () => {
       );
     }, 30000);
 
+    // text-to-cypher >= 0.3.3: a redirect could send the key and the prompt to another host.
+    it('should not follow a redirect from the endpoint', async () => {
+      const redirecting = createServer((_req, res) => {
+        res.writeHead(307, { location: `${endpoint}/models` });
+        res.end();
+      });
+      await new Promise<void>((resolve) => redirecting.listen(0, '127.0.0.1', resolve));
+      try {
+        const client = new TextToCypher({
+          model: 'openai:local-model-a',
+          apiKey: 'local-key',
+          falkordbConnection: 'falkor://localhost:6379',
+          llmEndpoint: `http://127.0.0.1:${(redirecting.address() as AddressInfo).port}/v1`,
+        });
+
+        await expect(client.listModels()).rejects.toThrow(/Failed to list models/);
+        expect(requests).toEqual([]);
+      } finally {
+        await new Promise<void>((resolve) => redirecting.close(() => resolve()));
+      }
+    }, 30000);
+
     it('should hint at openai:: when a name without a provider meets an OpenAI-only endpoint', async () => {
       // A name that names no provider is used with Ollama's protocol, which this server lacks.
       await expect(endpointClient('Qwen/Qwen2.5-7B-Instruct').listModels()).rejects.toThrow(
