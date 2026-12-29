@@ -52,8 +52,13 @@ runs:
     # the container and is bind-mounted to .cargo-cache below, so both locations
     # are listed here. registry/src is deliberately absent - cargo re-extracts it
     # from registry/cache, so caching it only makes the archive bigger.
-    - name: Cache cargo
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
+    #
+    # Restore only: the save step below runs on main alone. Caches written by a pull
+    # request or a release tag can't be read from any other ref, and at ~650 MB per
+    # target they pushed the repository over its 10 GB cache limit.
+    - name: Restore cargo cache
+      id: cargo-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
       with:
         path: |
           ~/.cargo/registry/index/
@@ -63,7 +68,7 @@ runs:
           .cargo-cache/registry/cache/
           .cargo-cache/git/db/
           target/
-        key: ${{ inputs.cache-prefix }}-${{ inputs.target }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'package-lock.json') }}
+        key: ${{ inputs.cache-prefix }}-${{ inputs.target }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
         restore-keys: |
           ${{ inputs.cache-prefix }}-${{ inputs.target }}-${{ runner.os }}-
 
@@ -102,6 +107,21 @@ runs:
       if: ${{ !inputs.docker }}
       shell: bash
       run: ${{ inputs.build }}
+
+    # The path list must match the restore step: it is part of the cache's identity.
+    - name: Save cargo cache
+      if: ${{ github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          .cargo-cache/registry/index/
+          .cargo-cache/registry/cache/
+          .cargo-cache/git/db/
+          target/
+        key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
     - name: Upload artifact
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
