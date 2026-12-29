@@ -12,10 +12,10 @@
 # falls back to building from source, so the worst case is the previous behaviour.
 set -eu
 
-VERSION='0.23.4'
-# sha256 of cargo-zigbuild-x86_64-unknown-linux-musl.tar.xz from the v0.23.4 release.
+VERSION='0.25.1'
+# sha256 of cargo-zigbuild-x86_64-unknown-linux-musl.tar.xz from the v0.25.1 release.
 # Update together with VERSION; a mismatch is a hard failure, never a fallback.
-CHECKSUM_LINUX_X86_64='9e3cf73485edbd45905c8aadbc0fdf869c7ddc3848f0c898229f2680db52e44b'
+CHECKSUM_LINUX_X86_64='20a4b392889ff06823585df5df214db0ba10d083763efe2aa52f097f3fbb6715'
 
 cargo_bin="${CARGO_HOME:-$HOME/.cargo}/bin"
 
